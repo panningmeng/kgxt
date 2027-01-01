@@ -2952,6 +2952,7 @@ details.kgx-card[open] summary:before{content:'▾ '}
         '<div id="kgx-ai-log" class="kgx-item" style="display:none;max-height:120px;overflow:auto;font-size:13px;white-space:pre-wrap"></div>'+
         '<div id="kgx-preview-card" style="display:none;margin-top:12px;border-top:1px dashed #ccd5ee;padding-top:10px">'+
           '<h3>🔍 核对识别结果（可直接修改）</h3>'+
+          '<div id="kgx-ai-summary-banner"></div>'+
           '<div id="kgx-ai-preview"></div>'+
           '<div id="kgx-ai-confirm-bar">'+
             '<button class="kgx-btn kgx-btn-g" id="kgx-ai-commit">✅ 确认全部存入错题本</button>'+
@@ -2997,7 +2998,8 @@ details.kgx-card[open] summary:before{content:'▾ '}
           '<select class="kgx-in" id="kgx-ai-model-sel"></select>'+
           '<div class="kgx-row"><input class="kgx-in" id="kgx-ai-url" placeholder="接口地址（选平台自动填）" style="flex:2"><input class="kgx-in" id="kgx-ai-model" placeholder="模型名或ep-接入点ID"></div>'+
           '<div class="kgx-row"><input class="kgx-in" id="kgx-ai-key" type="password" placeholder="粘贴 API Key（只存本地）"><label style="font-size:13px;white-space:nowrap"><input type="checkbox" id="kgx-ai-auto" checked style="width:auto;margin-right:4px">自动AI解析</label></div>'+
-          '<button class="kgx-btn" id="kgx-ai-save-cfg">保存接口配置</button>'+
+          '<button class="kgx-btn" id="kgx-ai-save-cfg">保存接口配置</button><button class="kgx-btn kgx-btn-g" id="kgx-ai-test-cfg">🔌 测试AI连接</button>'+
+          '<div id="kgx-ai-test-out" style="margin-top:8px;font-size:13px;line-height:1.6"></div>'+
         '</div>'+
         '<div class="kgx-card">'+
           '<h3>🔐 账号与跨设备备份</h3><p class="kgx-mute" id="kgx-sess-label">未登录账号</p>'+
@@ -3272,6 +3274,41 @@ details.kgx-card[open] summary:before{content:'▾ '}
     return '言语理解';
   }
 
+  function fmtAiErr(e){
+    var m=(e&&e.message)?e.message:String(e||'未知错误');
+    if(/Failed to fetch|NetworkError|Load failed/i.test(m))return m+'（浏览器跨域拦截或网络连不上该接口：部分平台限制网页直连，可换 DeepSeek / 通义千问测试）';
+    if(m.indexOf(' 401')>=0||m.indexOf(' 403')>=0)return m+'（API Key 错误、失效或无权限，请重新复制有效 Key）';
+    if(/ModelNotFound|model_not_found|NotFound| 404/i.test(m))return m+'（模型名不存在或火山方舟需填接入点ID：请把模型框改填控制台里的 ep-xxxxxx 试试）';
+    if(m.indexOf(' 429')>=0||/quota|insufficient|balance/i.test(m))return m+'（账户额度不足或触发限流，请检查平台余额）';
+    return m;
+  }
+  function testAiConnection(){
+    var c=saveAiConfFromUI();
+    var out=document.getElementById('kgx-ai-test-out');
+    if(!out)return;
+    if(!c.url||!c.model||!c.key){out.innerHTML='<span style="color:#c82333">请先填好接口地址、模型名和 API Key（或先保存配置）</span>';return;}
+    var url=c.url.trim().replace(/\/+$/,'');
+    if(!/\/chat\/completions$/.test(url))url+='/chat/completions';
+    out.innerHTML='<span style="color:#3d7eff">⏳ 正在向 AI 发送测试请求，请稍候…</span>';
+    fetch(url,{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.key},
+      body:JSON.stringify({model:c.model.trim(),temperature:0,max_tokens:20,messages:[{role:'user',content:'请只回复两个字：正常'}]})
+    }).then(function(res){
+      return res.text().then(function(t){return {ok:res.ok,status:res.status,body:t};});
+    }).then(function(r){
+      if(r.ok){
+        var txt='';
+        try{txt=JSON.parse(r.body).choices[0].message.content;}catch(e){}
+        out.innerHTML='<span style="color:#1e7a43;font-weight:600">✅ AI连接测试成功！模型返回：'+esc(txt||'OK')+'，现在上传截图就会正常调用 AI 解析了。</span>';
+      }else{
+        out.innerHTML='<span style="color:#c82333;font-weight:600">❌ 测试失败：'+esc(fmtAiErr(new Error('HTTP '+r.status+'：'+r.body.slice(0,220))))+'</span>';
+      }
+    }).catch(function(e){
+      out.innerHTML='<span style="color:#c82333;font-weight:600">❌ 请求未发出/被拦截：'+esc(fmtAiErr(e))+'</span>';
+    });
+  }
+
   function callAiParse(text){
     var c=getAiConf();
     var url=(c.url||'').trim().replace(/\/+$/,'');
@@ -3312,10 +3349,24 @@ details.kgx-card[open] summary:before{content:'▾ '}
     var card=document.getElementById('kgx-preview-card');
     if(!aiDrafts.length){wrap.innerHTML='';bar.style.display='none';if(card)card.style.display='none';return;}
     bar.style.display='block';if(card)card.style.display='block';
+    var aiCnt=aiDrafts.filter(function(d){return d.aiOk;}).length;
+    var errList=aiDrafts.filter(function(d){return d.aiErr;});
+    var sb=document.getElementById('kgx-ai-summary-banner');
+    if(sb){
+      if(aiCnt===aiDrafts.length){
+        sb.innerHTML='<div style="background:#e8f7ee;color:#1e7a43;padding:8px 10px;border-radius:6px;margin-bottom:8px;font-size:13px;font-weight:600">✅ 本次已成功调用 AI，完成 '+aiCnt+' 道错题解析，请核对后入库。</div>';
+      }else if(errList.length){
+        sb.innerHTML='<div style="background:#fff0f0;color:#b42318;padding:8px 10px;border-radius:6px;margin-bottom:8px;font-size:13px;border:1px solid #f5b5b0"><b>⚠️ AI 调用失败（'+errList.length+'/'+aiDrafts.length+' 道未解析成功），已保留文字草稿。失败原因：</b><br>'+esc(errList[0].aiErr)+'<br><span style="color:#666">可在「⚙️ AI接口设置」里点「🔌 测试AI连接」排查，改好后点击下方「重新AI解析」。</span></div>';
+      }else{
+        var why=window.__lastBatchSkipReason||'未满足 AI 调用条件（或你使用了仅提取文字功能）';
+        sb.innerHTML='<div style="background:#fff7e6;color:#925400;padding:8px 10px;border-radius:6px;margin-bottom:8px;font-size:13px;border:1px solid #ffd591"><b>本次未调用 AI：</b>'+esc(why)+'</div>';
+      }
+    }
     wrap.innerHTML=aiDrafts.map(function(d,idx){
       var catOpts=AI_CATS.map(function(c){return '<option value="'+c+'"'+(d.cat===c?' selected':'')+'>'+c+'</option>';}).join('');
       return '<div class="kgx-item" data-ai-idx="'+idx+'">'+
-        '<div style="margin-bottom:4px"><b>草稿 '+(idx+1)+'</b> '+(d.aiOk?'<span class="kgx-tag">AI已解析</span>':'<span class="kgx-tag" style="background:#fff3cd;color:#856404">本地推测·请核对或调AI</span>')+'</div>'+
+        '<div style="margin-bottom:4px"><b>草稿 '+(idx+1)+'</b> '+(d.aiOk?'<span class="kgx-tag">AI已解析</span>':'<span class="kgx-tag" style="background:#fff3cd;color:#856404">本地文字草稿·未通过AI</span>')+'</div>'+
+        (d.aiErr?'<div style="color:#c82333;font-size:12px;margin-bottom:6px">AI报错：'+esc(d.aiErr)+'</div>':'')+
         '<div class="kgx-row"><select class="kgx-in kgx-ai-cat" style="flex:1">'+catOpts+'</select><input class="kgx-in kgx-ai-sub" value="'+esc(d.subType)+'" placeholder="题型"></div>'+
         '<input class="kgx-in kgx-ai-point" value="'+esc(d.point)+'" placeholder="核心考点">'+
         '<textarea class="kgx-in kgx-in-area kgx-ai-q">'+esc(d.qText)+'</textarea>'+
@@ -3351,12 +3402,17 @@ details.kgx-card[open] summary:before{content:'▾ '}
   }
 
   function runAiBatchFiles(forceOnlyOcr){
+    window.__lastBatchSkipReason='';
     var inp=document.getElementById('kgx-ai-files');
     var files=Array.prototype.slice.call(inp.files||[]);
     if(!files.length)return notify('请先选择要上传的错题截图（可多选，最多35张）');
     if(files.length>35)return notify('单次最多上传35张图片，请分批上传');
     var cfg=saveAiConfFromUI();
-    var useAi=!forceOnlyOcr&&cfg.auto&&!!(cfg.url&&cfg.model&&cfg.key);
+    var useAi=!forceOnlyOcr&&!!(cfg.url&&cfg.model&&cfg.key);
+    var skipReason='';
+    if(forceOnlyOcr)skipReason='你点击的是「只提取文字」按钮（该按钮本来就不调用 AI）';
+    else if(!(cfg.key))skipReason='API Key 为空：请点错题录入框右上角「⚙️ AI接口设置」粘贴 Key 并保存';
+    else if(!cfg.url||!cfg.model)skipReason='接口地址或模型名为空：请到「⚙️ AI接口设置」选择平台并保存';
     var prog=document.getElementById('kgx-ai-progress');
     var logBox=document.getElementById('kgx-ai-log');logBox.style.display='block';logBox.textContent='';
     aiDrafts=[];renderAiPreview();
@@ -3375,19 +3431,20 @@ details.kgx-card[open] summary:before{content:'▾ '}
               logBox.textContent+='第'+(i+1)+'张：AI解析成功（'+d.cat+'）\n';
             }).catch(function(e){
               okCount++;
-              aiDrafts.push({cat:guessCatLocal(txt),subType:'',point:'',qText:txt,answer:'',cause:'',analysis:'',trap:'',aiOk:false});
-              logBox.textContent+='第'+(i+1)+'张：文字已提取，但AI接口失败（'+e.message+'），已生成草稿供你修改\n';
+              aiDrafts.push({cat:guessCatLocal(txt),subType:'',point:'',qText:txt,answer:'',cause:'',analysis:'',trap:'',aiOk:false,aiErr:fmtAiErr(e)});
+              logBox.textContent+='第'+(i+1)+'张：文字已提取，但AI接口失败（'+fmtAiErr(e)+'），已生成草稿供你修改\n';
             });
           }else{
             okCount++;
             aiDrafts.push({cat:guessCatLocal(txt),subType:'',point:'',qText:txt,answer:'',cause:'',analysis:'',trap:'',aiOk:false});
-            logBox.textContent+='第'+(i+1)+'张：本地文字提取完成（未调用AI）\n';
+            logBox.textContent+='第'+(i+1)+'张：本地文字提取完成（'+skipReason+'）\n';
           }
         }).catch(function(e){
           failCount++;logBox.textContent+='第'+(i+1)+'张：识别出错（'+e.message+'），已跳过\n';
         });
       });
     });
+    window.__lastBatchSkipReason=useAi?'':skipReason;
     seq.then(function(){
       prog.textContent='全部处理结束：成功 '+okCount+' 张，失败/跳过 '+failCount+' 张。请核对下方预览后点确认入库。';
       renderAiPreview();
@@ -3406,6 +3463,7 @@ details.kgx-card[open] summary:before{content:'▾ '}
       if(v&&v!=='__custom__')document.getElementById('kgx-ai-model').value=v;
       saveAiConfFromUI();
     };
+    document.getElementById('kgx-ai-test-cfg').onclick=function(){testAiConnection();};
     document.getElementById('kgx-ai-save-cfg').onclick=function(){saveAiConfFromUI();notify('接口配置已保存到本浏览器');if(typeof loadAiConfUI==='function'){setTimeout(loadAiConfUI,30);}};
     document.getElementById('kgx-ai-run').onclick=function(){runAiBatchFiles(false);};
     document.getElementById('kgx-ai-ocr-only').onclick=function(){runAiBatchFiles(true);};
@@ -3418,7 +3476,7 @@ details.kgx-card[open] summary:before{content:'▾ '}
       list.forEach(function(old,idx){
         seq=seq.then(function(){
           document.getElementById('kgx-ai-progress').textContent='正在重新让 AI 解析第 '+(idx+1)+' / '+list.length+' 条…';
-          return callAiParse(old.qText).then(function(d){aiDrafts[idx]=d;}).catch(function(e){notify('第'+(idx+1)+'条AI解析失败：'+e.message);});
+          return callAiParse(old.qText).then(function(d){aiDrafts[idx]=d;}).catch(function(e){aiDrafts[idx].aiOk=false;aiDrafts[idx].aiErr=fmtAiErr(e);});
         });
       });
       seq.then(function(){document.getElementById('kgx-ai-progress').textContent='重新解析完成';renderAiPreview();});
