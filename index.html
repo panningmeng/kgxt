@@ -498,8 +498,9 @@
         {id:'n1',t:'政治理论/常识',d:'40分钟 · 刷题+复盘（默认10题，可在下方改）'},
         {id:'n2',t:'言语理解',d:'刷题+词语辨析总结（默认10题，可在下方改）'},
         {id:'n3',t:'判断推理',d:'图推/类比标考点（默认10题，可在下方改）'},
+        {id:'n_num',t:'数量关系',d:'数量刷题与列式总结（默认10题，可在右侧改）'},
         {id:'n4',t:'资料分析',d:'限时练习记用时（默认10题，可在下方改）'},
-        {id:'n5',t:'申论/数量关系',d:'数量题（默认10题可改）或申论小题1道'},
+        {id:'n_shen',t:'申论',d:'申论小题练习与规范词积累（传作答截图打卡）'},
         {id:'n_err',t:'错题重刷复盘',d:'完成今日到期错题重刷，上传重刷记录截图打卡'}
       ],
       duty:[
@@ -610,6 +611,31 @@
     ['normal','duty','c'].forEach(function(m){
       var hasErr=S.tasks[m].some(function(t){return t.id.indexOf('err')>=0;});
       if(!hasErr){var addDef=defs[m].filter(function(t){return t.id.indexOf('err')>=0;});S.tasks[m]=S.tasks[m].concat(addDef);}
+    });
+    // 将旧的「申论/数量关系」合并任务拆分为独立的「数量关系」与「申论」两个任务（老用户自动迁移）
+    ['normal','duty','c'].forEach(function(m){
+      var nt=[],hasNum=false,hasShen=false;
+      S.tasks[m].forEach(function(t){
+        var name=(t.t||'')+' '+(t.d||'');
+        var isMerged=(t.t||'').indexOf('申论')>=0&&(t.t||'').indexOf('数量')>=0;
+        if(isMerged){
+          nt.push({id:(m==='normal'?'n_num':m+'_num'),t:'数量关系',d:'数量刷题与列式总结（默认10题，可在右侧改）'});
+          nt.push({id:(m==='normal'?'n_shen':m+'_shen'),t:'申论',d:'申论小题练习与规范词积累（传作答截图打卡）'});
+          hasNum=true;hasShen=true;
+        }else{
+          if(name.indexOf('数量')>=0&&t.id.indexOf('err')<0)hasNum=true;
+          if(name.indexOf('申论')>=0&&t.id.indexOf('err')<0)hasShen=true;
+          nt.push(t);
+        }
+      });
+      if(m==='normal'){
+        var errIdx=-1;nt.forEach(function(t,i){if(t.id.indexOf('err')>=0&&errIdx<0)errIdx=i;});
+        var toInsert=[];
+        if(!hasNum)toInsert.push({id:'n_num',t:'数量关系',d:'数量刷题与列式总结（默认10题，可在右侧改）'});
+        if(!hasShen)toInsert.push({id:'n_shen',t:'申论',d:'申论小题练习与规范词积累（传作答截图打卡）'});
+        if(toInsert.length){if(errIdx<0)errIdx=nt.length;Array.prototype.splice.apply(nt,[errIdx,0].concat(toInsert));}
+      }
+      S.tasks[m]=nt;
     });
     var firstMigrate=false;
     Object.keys(S.days).forEach(function(ds){
@@ -2022,7 +2048,6 @@
     if(tn.indexOf('言语')>=0)return '言语理解';
     if(tn.indexOf('判断')>=0||tn.indexOf('图推')>=0)return '判断推理';
     if(tn.indexOf('资料')>=0)return '资料分析';
-    if(tn.indexOf('申论')>=0&&tn.indexOf('数量')>=0)return '申论/数量';
     if(tn.indexOf('申论')>=0)return '申论';
     if(tn.indexOf('数量')>=0)return '数量关系';
     return tn||'综合';
@@ -2044,7 +2069,7 @@
   }
   function ensureSubFilterOptions(){
     var sf=document.getElementById('sFilter');if(!sf)return;
-    var subs=['错题复盘','申论/数量'];
+    var subs=['错题复盘'];
     subs.forEach(function(v){var has=false;for(var i=0;i<sf.options.length;i++)if(sf.options[i].value===v)has=true;if(!has){var o=document.createElement('option');o.value=v;o.textContent=v;sf.appendChild(o);}});
   }
 
@@ -2428,7 +2453,7 @@
     if(!subs.length)subs=['言语理解','判断推理','资料分析'];
     var drill=[];
     // 1) 优先放1道与打卡科目相关的真实错题（错题集例题）
-    var subToCats={'政治理论/常识':['政治理论/常识'],'言语理解':['言语-逻辑填空','言语-片段阅读','言语-语句表达'],'判断推理':['判断-图形推理','判断-定义判断','判断-类比判断'],'资料分析':['资料分析'],'数量关系':['数量关系'],'申论/数量':['数量关系'],'申论':['申论']};
+    var subToCats={'政治理论/常识':['政治理论/常识'],'言语理解':['言语-逻辑填空','言语-片段阅读','言语-语句表达'],'判断推理':['判断-图形推理','判断-定义判断','判断-类比判断'],'资料分析':['资料分析'],'数量关系':['数量关系'],'申论':['申论']};
     var catsPool=[];subs.forEach(function(s){(subToCats[s]||[]).forEach(function(c){if(catsPool.indexOf(c)<0)catsPool.push(c);});});
     var related=S.errors.filter(function(e){return catsPool.indexOf(e.cat)>=0;});
     related.sort(function(a,b){var as=a.createDate===ds?0:1,bs=b.createDate===ds?0:1;if(as!==bs)return as-bs;return (a.nextReview<=today?0:1)-(b.nextReview<=today?0:1);});
@@ -2444,7 +2469,7 @@
       if(s==='言语理解'){var cat=Math.random()<0.5?'言语-逻辑填空':'言语-片段阅读',st=cat==='言语-逻辑填空'?(Math.random()<0.5?'成语辨析':'实词辨析'):'对策类';var q=makeQuizFor(cat,st)[0];if(q)return {kind:'mcq',src:'今日打卡科目：'+s,q:q.q,options:q.options,answer:q.answer,explain:q.explain};}
       if(s==='判断推理'){var q2=genSvgQuiz('属性规律(对称/曲直/开闭)')[0];if(q2)return {kind:'mcq',src:'今日打卡科目：'+s,q:q2.q,options:q2.options,answer:q2.answer,optionSvgs:q2.optionSvgs,explain:q2.explain};var qb=pickBank('判断-图形推理','空间重构(六面体/截面/三视图)',1)[0];if(qb)return {kind:'mcq',src:'今日打卡科目：'+s,q:qb.q,options:qb.options,answer:qb.answer,explain:qb.explain};}
       if(s==='资料分析'){var q3=genDataQuiz(subs.length>1&&Math.random()<0.5?'增长量计算/比较':'基期与现期')[0];if(q3)return {kind:'mcq',src:'今日打卡科目：'+s,q:q3.q,options:q3.options,answer:q3.answer,explain:q3.explain};}
-      if(s==='数量关系'||s==='申论/数量'){var q4=genMathQuiz()[Math.floor(Math.random()*3)];if(q4)return {kind:'mcq',src:'今日打卡科目：'+s,q:q4.q,options:q4.options,answer:q4.answer,explain:q4.explain};}
+      if(s==='数量关系'){var q4=genMathQuiz()[Math.floor(Math.random()*3)];if(q4)return {kind:'mcq',src:'今日打卡科目：'+s,q:q4.q,options:q4.options,answer:q4.answer,explain:q4.explain};}
       if(s==='政治理论/常识'){var q5=shuffleArr(POL_DRILL_BANK.slice())[0];var sh=shuffleArr(q5.options.map(function(o){return o.replace(/^[A-D]\.\s*/,'');}));var ai=sh.indexOf(q5.options.filter(function(o){return o.charAt(0)===q5.answer;})[0].replace(/^[A-D]\.\s*/,''));return {kind:'mcq',src:'今日打卡科目：'+s,q:q5.q,options:sh.map(function(t,j){return 'ABCD'[j]+'. '+t;}),answer:'ABCD'[ai],explain:q5.explain};}
       // 申论或无匹配题型 → 关联申论/复盘开放自评题
       return {kind:'open',src:'今日打卡科目：'+s+'（三表复盘自评）',q:'结合你今天打卡的「'+s+'」内容与生成的记忆卡，口头或动笔复述本板块今天学到的核心方法/易错点是什么？',options:[],answer:'',explain:'【参考复盘要点】对照今日生成的「'+ds+' 打卡复盘」记忆卡背面与你写的补充笔记检查：是否说清了题型分类、核心公式/对策原则以及自己做错的根本缘由。'};
@@ -2747,6 +2772,466 @@
   init();
 })();
 
+
+</script>
+
+<!-- ===== 增量追加模块：错题记忆卡联动 + 高速OCR（原代码未改动） ===== -->
+<style id="kgx-ext-style">
+/* 以下为增量扩展样式，全部带 kgx- 前缀，不影响原版任何样式 */
+.kgx-wrap{padding:4px 0 30px}
+.kgx-card{background:var(--card,#1b2030);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:16px;margin-bottom:14px;color:var(--text,#e8edf7)}
+body.light .kgx-card,.kgx-card{background:#fff;color:#222;border:1px solid #e5e7f0;box-shadow:0 4px 16px rgba(30,40,80,.05)}
+.kgx-card h3{margin:0 0 10px;font-size:17px;color:#3d7eff}
+.kgx-in{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d5dbee;border-radius:8px;margin:6px 0;font-size:14px;background:#f7f9ff;color:#1e2330}
+.kgx-in-area{min-height:76px;resize:vertical;font-family:inherit}
+.kgx-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.kgx-row>.kgx-in{flex:1;min-width:130px}
+.kgx-btn{display:inline-block;border:0;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer;background:#3d7eff;color:#fff;font-weight:600;margin:4px 4px 4px 0}
+.kgx-btn-g{background:#22b07d}
+.kgx-btn-o{background:#f39c12}
+.kgx-btn-r{background:#ef5350}
+.kgx-btn-gray{background:#6b7280}
+.kgx-item{border:1px solid #e3e7f5;border-radius:10px;padding:10px 12px;margin:8px 0;background:rgba(100,130,255,.05);font-size:14px;line-height:1.6}
+.kgx-tag{display:inline-block;padding:2px 8px;border-radius:999px;background:#e8efff;color:#2b5bd7;font-size:12px;margin-right:6px}
+.kgx-mute{font-size:12px;color:#8a92a8}
+.kgx-float-ocr{position:fixed;right:16px;bottom:88px;z-index:9990;border-radius:999px;padding:11px 15px;box-shadow:0 6px 20px rgba(61,126,255,.4);font-size:14px}
+.kgx-modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99999;display:none;align-items:center;justify-content:center;padding:16px}
+.kgx-modal-mask.on{display:flex}
+.kgx-modal-box{background:#fff;color:#222;border-radius:16px;max-width:680px;width:100%;max-height:90vh;overflow:auto;padding:20px}
+.kgx-report-paper{background:#fff;color:#111;padding:26px;border:1px solid #bbb;border-radius:10px;font-size:15px;line-height:1.8}
+.kgx-paper-bar{height:12px;background:#eee;border-radius:99px;overflow:hidden;margin:6px 0 12px}
+.kgx-paper-bar i{display:block;height:100%;background:#3d7eff}
+#kgx-print-root{display:none}
+@media print{
+  body *{visibility:hidden !important}
+  #kgx-print-root,#kgx-print-root *{visibility:visible !important}
+  #kgx-print-root{display:block !important;position:fixed;left:0;top:0;width:100%;padding:10px;background:#fff}
+}
+
+</style>
+<script id="kgx-ext-script">
+(function(){
+  'use strict';
+  var ORIG_KEY='kaogong_supervise_v2';
+  var SESS_KEY='kgxt_ext_session_v1';
+  var ACCT_PRE='kgxt_ext_acct_v1_';
+  var LOG_KEY='kgxt_ext_log_v1';
+
+  function p2(n){return n<10?'0'+n:''+n;}
+  function dstr(offset){
+    var d=new Date();if(offset)d.setDate(d.getDate()+offset);
+    return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+  }
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function notify(msg){try{alert(msg);}catch(e){console.log(msg);}}
+  function getOrigRaw(){return localStorage.getItem(ORIG_KEY)||'';}
+  function getOrigObj(){
+    try{var o=JSON.parse(getOrigRaw()||'{}');if(!Array.isArray(o.errors))o.errors=[];if(!Array.isArray(o.cards))o.cards=[];return o;}
+    catch(e){return {errors:[],cards:[]};}
+  }
+  function getLog(){try{return JSON.parse(localStorage.getItem(LOG_KEY)||'{}');}catch(e){return {};}}
+  function setLog(l){localStorage.setItem(LOG_KEY,JSON.stringify(l));}
+  function getCurUser(){try{return localStorage.getItem(SESS_KEY)||'';}catch(e){return '';}}
+  function syncCurrentToAccount(){
+    var u=getCurUser();if(!u)return;
+    try{localStorage.setItem(ACCT_PRE+u,JSON.stringify({pwd:p,orig:getOrigRaw(),log:getLog()}));}catch(e){}
+  }
+  setInterval(syncCurrentToAccount,8000);
+  window.addEventListener('beforeunload',syncCurrentToAccount);
+
+  function downloadJSON(obj,name){
+    var blob=new Blob([JSON.stringify(obj,null,2)],{type:'application/json;charset=utf-8'});
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(function(){document.body.removeChild(a);URL.revokeObjectURL(a.href);},500);
+  }
+
+  function mountUI(){
+    var tabs=document.getElementById('tabs');
+    if(!tabs||document.getElementById('kgx-tab-btn'))return;
+    var tab=document.createElement('div');
+    tab.className='tab';tab.id='kgx-tab-btn';tab.setAttribute('data-v','extplus');
+    tab.textContent='✨ 错题记忆卡联动';
+    tab.onclick=openExtView;
+    tabs.appendChild(tab);
+
+    var firstView=document.getElementById('v-home');
+    var parent=firstView?firstView.parentNode:document.body;
+    var view=document.createElement('div');
+    view.className='view';view.id='v-extplus';
+    view.innerHTML=buildHTML();
+    parent.appendChild(view);
+
+    var btnO=document.createElement('button');
+    btnO.className='kgx-btn kgx-float-ocr';btnO.id='kgx-ocr-float';btnO.textContent='📷 识图提取文字';
+    btnO.onclick=openOCRModal;document.body.appendChild(btnO);
+
+    bindEvents();
+    renderLists();
+
+    if(sessionStorage.getItem('kgxt_ext_reopen')==='1'){
+      sessionStorage.removeItem('kgxt_ext_reopen');
+      setTimeout(openExtView,120);
+      setTimeout(function(){notify('✅ 已写入原版错题集，并自动生成记忆卡（已排入艾宾浩斯复习）。');},350);
+    }
+  }
+
+  function openExtView(){
+    document.querySelectorAll('.view').forEach(function(x){x.classList.toggle('on',x.id==='v-extplus');});
+    document.querySelectorAll('#tabs .tab').forEach(function(t){t.classList.toggle('on',t.id==='kgx-tab-btn');});
+    renderLists();
+    window.scrollTo(0,0);
+  }
+
+  function buildHTML(){
+    return '<div class="kgx-wrap">'+
+      '<div class="kgx-card">'+
+        '<h3>🔐 账号与跨设备同步</h3>'+
+        '<p class="kgx-mute">纯静态网页无法对接微信/QQ/短信验证码。这里按账号保存整套数据快照（含原版错题、记忆卡、打卡台账），换平板/手机登录同一账号并导入备份 JSON 即可互通。当前状态：<b id="kgx-sess-label">未登录账号（当前使用浏览器默认数据）</b></p>'+
+        '<div class="kgx-row"><input class="kgx-in" id="kgx-u" placeholder="账号"><input class="kgx-in" id="kgx-p" type="password" placeholder="密码"></div>'+
+        '<div class="kgx-row">'+
+          '<button class="kgx-btn" id="kgx-login">登录账号</button>'+
+          '<button class="kgx-btn kgx-btn-o" id="kgx-reg">注册新账号</button>'+
+          '<button class="kgx-btn kgx-btn-gray" id="kgx-logout">退出账号</button>'+
+          '<button class="kgx-btn kgx-btn-g" id="kgx-exp">导出全量备份JSON</button>'+
+          '<button class="kgx-btn" id="kgx-imp">导入备份JSON</button>'+
+        '</div><input type="file" id="kgx-imp-file" accept=".json" style="display:none">'+
+      '</div>'+
+
+      '<div class="kgx-card">'+
+        '<h3>📝 错题录入 → 自动生成记忆卡（写入原版错题集和记忆卡库）</h3>'+
+        '<div class="kgx-row"><select class="kgx-in" id="kgx-cat">'+
+          '<option value="政治理论/常识">政治理论/常识</option>'+
+          '<option value="言语理解">言语理解</option>'+
+          '<option value="判断推理">判断推理</option>'+
+          '<option value="资料分析">资料分析</option>'+
+          '<option value="数量关系">数量关系</option>'+
+          '<option value="申论">申论</option>'+
+        '</select><input class="kgx-in" id="kgx-subtype" placeholder="细分题型/考点（如：资料分析-增长率，可留空）"></div>'+
+        '<textarea class="kgx-in kgx-in-area" id="kgx-q" placeholder="题干（可点右下角「📷 识图提取文字」拍照识别后一键填入）"></textarea>'+
+        '<div class="kgx-row"><input class="kgx-in" id="kgx-ans" placeholder="正确答案"><input class="kgx-in" id="kgx-point" placeholder="核心考点"></div>'+
+        '<textarea class="kgx-in kgx-in-area" id="kgx-cause" placeholder="自填错因：为什么做错"></textarea>'+
+        '<textarea class="kgx-in kgx-in-area" id="kgx-fix" placeholder="扭转理解：正确思路/解析是什么"></textarea>'+
+        '<textarea class="kgx-in kgx-in-area" id="kgx-tip" placeholder="避坑要点：下次如何避免"></textarea>'+
+        '<button class="kgx-btn kgx-btn-g" id="kgx-save-err">保存错题 + 自动生成记忆卡</button>'+
+        '<p class="kgx-mute">保存后页面自动刷新载入原版数据，新错题进入「错题本」，记忆卡进入「记忆卡」艾宾浩斯复习队列。</p>'+
+      '</div>'+
+
+      '<div class="kgx-card">'+
+        '<h3>⏱ 今日打卡联动</h3>'+
+        '<input class="kgx-in" id="kgx-ck-content" placeholder="今日学习内容（如：资料分析刷题 + 言语复盘）">'+
+        '<div class="kgx-row"><input class="kgx-in" id="kgx-plan" placeholder="计划时长（分钟）"><input class="kgx-in" id="kgx-real" placeholder="实际时长（分钟）"><input class="kgx-in" id="kgx-prog" placeholder="完成进度 %（如85）"></div>'+
+        '<textarea class="kgx-in kgx-in-area" id="kgx-note" placeholder="备注 / 复盘感受"></textarea>'+
+        '<div class="kgx-row"><button class="kgx-btn kgx-btn-g" id="kgx-save-ck">保存今日打卡记录</button><button class="kgx-btn kgx-btn-o" id="kgx-report-btn">生成打卡报备纸（给家人报备）</button></div>'+
+      '</div>'+
+
+      '<div class="kgx-card"><h3>🧠 今日记忆卡摘要</h3><div id="kgx-today-cards"></div></div>'+
+      '<div class="kgx-card"><h3>📝 今日错题摘要</h3><div id="kgx-today-errors"></div></div>'+
+      '<div class="kgx-card"><h3>🗂 历史联动打卡记录</h3><div id="kgx-history"></div></div>'+
+      '<div class="kgx-card"><h3>📄 打卡报备纸预览</h3><div id="kgx-paper-preview"></div></div>'+
+    '</div>';
+  }
+
+  function todayErrors(){
+    var o=getOrigObj(),t=dstr();
+    return o.errors.filter(function(e){return (e.createdDate===t||e.date===t)||(getLog().days&&getLog().days[t]&&getLog().days[t].errIds&&getLog().days[t].errIds.indexOf(e.id)>=0);});
+  }
+  function todayCards(){
+    var o=getOrigObj(),t=dstr();
+    return o.cards.filter(function(c){return c.createdDate===t||(getLog().days&&getLog().days[t]&&getLog().days[t].cardIds&&getLog().days[t].cardIds.indexOf(c.id)>=0);});
+  }
+
+  function renderLists(){
+    var sessLabel=document.getElementById('kgx-sess-label');if(!sessLabel)return;
+    var u=getCurUser();sessLabel.textContent=u?('已登录账号：'+u+'（数据已自动关联此账号）'):'未登录账号（当前使用浏览器默认数据）';
+    var tCards=todayCards(),tErrs=todayErrors();
+    document.getElementById('kgx-today-cards').innerHTML=tCards.length?tCards.slice(0,10).map(function(c){return '<div class="kgx-item"><span class="kgx-tag">记忆卡</span>'+esc(c.front)+'</div>';}).join(''):'<p class="kgx-mute">今日还没有新增记忆卡</p>';
+    document.getElementById('kgx-today-errors').innerHTML=tErrs.length?tErrs.slice(0,10).map(function(e){return '<div class="kgx-item"><span class="kgx-tag">'+esc(e.cat||'错题')+'</span>'+esc((e.qText||e.point||'').slice(0,100))+'</div>';}).join(''):'<p class="kgx-mute">今日还没有新增错题</p>';
+    var log=getLog(),days=Object.keys(log.days||{}).sort().reverse();
+    document.getElementById('kgx-history').innerHTML=days.length?days.slice(0,15).map(function(d){var k=log.days[d].checkin;if(!k)return '';return '<div class="kgx-item"><b>'+esc(d)+'</b>｜'+esc(k.content)+'｜进度 '+(k.progress||0)+'%｜计划 '+(k.plan||0)+'分 / 实际 '+(k.real||0)+'分</div>';}).join(''):'<p class="kgx-mute">暂无联动打卡记录</p>';
+  }
+
+  function makeReportHTML(){
+    var k=(getLog().days&&getLog().days[dstr()]&&getLog().days[dstr()].checkin)||{};
+    var tErr=todayErrors(),tCard=todayCards(),prog=parseInt(k.progress||0,10)||0;
+    return '<div class="kgx-report-paper">'+
+      '<h2 style="text-align:center;margin:0 0 14px">学习打卡报备回执</h2>'+
+      '<p><b>打卡日期：</b>'+dstr()+'　<b>报备时间：</b>'+new Date().toLocaleTimeString()+'</p>'+
+      '<p><b>今日学习内容：</b>'+esc(k.content||'（未填写，可在上方输入后再生成）')+'</p>'+
+      '<p><b>学习时长：</b>计划 '+esc(k.plan||0)+' 分钟 ｜ 实际完成 '+esc(k.real||0)+' 分钟</p>'+
+      '<p><b>任务完成进度：</b>'+prog+'%（今日错题 '+tErr.length+' 道，记忆卡 '+tCard.length+' 张）</p>'+
+      '<div class="kgx-paper-bar"><i style="width:'+Math.min(100,Math.max(0,prog))+'%"></i></div>'+
+      '<p><b>今日错题复盘明细：</b></p>'+
+      (tErr.length?tErr.slice(0,20).map(function(e,i){return '<div style="margin:4px 0">'+(i+1)+'.【'+esc(e.cat)+'】'+esc((e.qText||e.point||'').slice(0,80))+'</div>';}).join(''):'<p>无新增错题记录</p>')+
+      '<p style="margin-top:10px"><b>今日新增记忆卡：</b></p>'+
+      (tCard.length?tCard.slice(0,20).map(function(c,i){return '<div style="margin:4px 0">'+(i+1)+'. '+esc(c.front.slice(0,80))+'</div>';}).join(''):'<p>无新增记忆卡记录</p>')+
+      '<p style="margin-top:10px"><b>复盘备注：</b>'+esc(k.note||'无')+'</p>'+
+      '<p style="margin-top:18px;color:#666;font-size:13px">—— 由考公学习监督系统生成，可用于家人报备 ——</p>'+
+    '</div>';
+  }
+
+  function bindEvents(){
+    document.getElementById('kgx-save-err').onclick=function(){
+      var q=document.getElementById('kgx-q').value.trim();
+      var point=document.getElementById('kgx-point').value.trim();
+      if(!q&&!point)return notify('请填写题干或考点');
+      var cat=document.getElementById('kgx-cat').value;
+      var st=document.getElementById('kgx-subtype').value.trim()||cat+'综合';
+      var sub=cat==='政治理论/常识'?'政治理论/常识':(cat.indexOf('言语')===0?'言语理解':(cat.indexOf('判断')===0?'判断推理':cat));
+      var fix=document.getElementById('kgx-fix').value.trim();
+      var tip=document.getElementById('kgx-tip').value.trim();
+      var cause=document.getElementById('kgx-cause').value.trim();
+      var t=dstr(),id='e'+Date.now();
+      var o=getOrigObj();
+      o.errors.unshift({
+        id:id,cat:cat,sub:sub,subType:st,typeLabel:cat+'-'+st,point:point,
+        qText:q,answer:document.getElementById('kgx-ans').value.trim(),errTag:'联动录入',
+        causeSelf:cause,causeAi:'',analysis:fix,trap:tip,
+        idioms:[],quiz:[],images:[],accum:false,
+        step:0,nextReview:dstr(1),reviews:[],lastReviewDate:null,createdDate:t,date:t
+      });
+      var cid='c'+(Date.now()+1);
+      o.cards.unshift({
+        id:cid,front:'【'+cat+(point?'·'+point:'')+'】'+(q.slice(0,80)||st),
+        back:'✅ 正确思路：'+(fix||'待补充')+'\n⚠️ 避坑要点：'+(tip||'待补充')+(cause?'\n📌 我的错因：'+cause:''),
+        due:dstr(1),step:0,createdDate:t
+      });
+      localStorage.setItem(ORIG_KEY,JSON.stringify(o));
+      var log=getLog();if(!log.days)log.days={};if(!log.days[t])log.days[t]={};
+      if(!log.days[t].errIds)log.days[t].errIds=[];log.days[t].errIds.push(id);
+      if(!log.days[t].cardIds)log.days[t].cardIds=[];log.days[t].cardIds.push(cid);
+      setLog(log);syncCurrentToAccount();
+      sessionStorage.setItem('kgxt_ext_reopen','1');
+      location.reload();
+    };
+
+    document.getElementById('kgx-save-ck').onclick=function(){
+      var log=getLog(),t=dstr();if(!log.days)log.days={};if(!log.days[t])log.days[t]={};
+      log.days[t].checkin={
+        content:document.getElementById('kgx-ck-content').value.trim(),
+        plan:document.getElementById('kgx-plan').value.trim(),
+        real:document.getElementById('kgx-real').value.trim(),
+        progress:document.getElementById('kgx-prog').value.trim(),
+        note:document.getElementById('kgx-note').value.trim(),
+        time:new Date().toLocaleTimeString()
+      };
+      setLog(log);syncCurrentToAccount();renderLists();
+      document.getElementById('kgx-paper-preview').innerHTML=makeReportHTML();
+      notify('今日打卡已保存，并已汇总今日错题和记忆卡，下方可预览报备纸');
+    };
+
+    document.getElementById('kgx-report-btn').onclick=function(){
+      // 先把当前输入暂存为今日打卡，不弹窗
+      var log=getLog(),t=dstr();if(!log.days)log.days={};if(!log.days[t])log.days[t]={};
+      if(document.getElementById('kgx-ck-content').value.trim()||document.getElementById('kgx-prog').value.trim()){
+        log.days[t].checkin={content:document.getElementById('kgx-ck-content').value.trim(),plan:document.getElementById('kgx-plan').value.trim(),real:document.getElementById('kgx-real').value.trim(),progress:document.getElementById('kgx-prog').value.trim(),note:document.getElementById('kgx-note').value.trim(),time:new Date().toLocaleTimeString()};
+        setLog(log);
+      }
+      var html=makeReportHTML();
+      document.getElementById('kgx-paper-preview').innerHTML=html;
+      var pr=document.getElementById('kgx-print-root');if(!pr){pr=document.createElement('div');pr.id='kgx-print-root';document.body.appendChild(pr);}
+      pr.innerHTML=html;
+      window.print();
+    };
+
+    // 账号操作
+    document.getElementById('kgx-reg').onclick=function(){
+      var u=document.getElementById('kgx-u').value.trim(),p=document.getElementById('kgx-p').value.trim();
+      if(!u||!p)return notify('账号密码不能为空');
+      if(localStorage.getItem(ACCT_PRE+u))return notify('该账号已存在，请直接登录');
+      syncCurrentToAccount();
+      localStorage.setItem(ACCT_PRE+u,JSON.stringify({pwd:p,orig:getOrigRaw(),log:getLog()}));
+      localStorage.setItem(SESS_KEY,u);
+      renderLists();notify('注册并登录成功！以后在其它设备导入导出的备份 JSON 即可同步数据。');
+    };
+    document.getElementById('kgx-login').onclick=function(){
+      var u=document.getElementById('kgx-u').value.trim(),p=document.getElementById('kgx-p').value.trim();
+      var raw=localStorage.getItem(ACCT_PRE+u);
+      if(!raw)return notify('该设备上没有此账号记录（跨设备首次使用请点「导入备份JSON」恢复）');
+      syncCurrentToAccount();
+      var acc=JSON.parse(raw);
+      if(acc.pwd&&acc.pwd!==p)return notify('密码错误');
+      localStorage.setItem(SESS_KEY,u);
+      if(acc.orig)localStorage.setItem(ORIG_KEY,acc.orig);
+      if(acc.log)localStorage.setItem(LOG_KEY,JSON.stringify(acc.log));
+      location.reload();
+    };
+    document.getElementById('kgx-logout').onclick=function(){
+      syncCurrentToAccount();localStorage.removeItem(SESS_KEY);renderLists();notify('已退出当前账号');
+    };
+    document.getElementById('kgx-exp').onclick=function(){
+      downloadJSON({app:'kgxt-backup',version:1,exportedAt:new Date().toISOString(),user:getCurUser()||null,origData:getOrigObj(),extLog:getLog()},'kgxt-backup-'+dstr()+'.json');
+    };
+    document.getElementById('kgx-imp').onclick=function(){document.getElementById('kgx-imp-file').click();};
+    document.getElementById('kgx-imp-file').onchange=function(ev){
+      var f=ev.target.files[0];if(!f)return;
+      var fr=new FileReader();
+      fr.onload=function(){
+        try{
+          var j=JSON.parse(fr.result);
+          var orig=j.origData||j;
+          localStorage.setItem(ORIG_KEY,JSON.stringify(orig));
+          if(j.extLog)localStorage.setItem(LOG_KEY,JSON.stringify(j.extLog));
+          syncCurrentToAccount();
+          notify('导入成功，页面即将刷新加载数据');
+          location.reload();
+        }catch(e){notify('导入失败：文件格式不正确');}
+      };
+      fr.readAsText(f);
+    };
+  }
+
+  // 高速 OCR 引擎：常驻 Worker 复用 + fast 轻量模型 + 浏览器本地压缩预处理
+  var _wPromise=null, _wQueue=Promise.resolve(), _scriptPromise=null;
+  var _curProgText=null;
+  var TESS_OPTS={
+    langPath:'https://fastly.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0_fast',
+    cacheMethod:'write',
+    logger:function(m){
+      if(!m||!m.status)return;
+      var pct=m.progress!=null?Math.round(m.progress*100):0;
+      var tip=m.status.indexOf('traineddata')>=0?('⏳ 首次加载中文模型 '+pct+'%（只下载一次，之后本地缓存秒开）'):('⚡ 正在高速识别 '+pct+'%');
+      if(_curProgText)_curProgText.value=tip;
+      var prog=document.getElementById('eOcrProg');
+      if(prog&&prog.style.display!=='none'&&m.status.indexOf('traineddata')<0)prog.textContent=tip;
+    }
+  };
+  function ensureTesseractScript(){
+    if(window.Tesseract)return Promise.resolve();
+    if(_scriptPromise)return _scriptPromise;
+    _scriptPromise=new Promise(function(resolve,reject){
+      var s=document.createElement('script');
+      s.src='https://fastly.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+      s.onload=function(){patchGlobalRecognize();resolve();};
+      s.onerror=function(){
+        var s2=document.createElement('script');
+        s2.src='https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js';
+        s2.onload=function(){patchGlobalRecognize();resolve();};
+        s2.onerror=function(){reject(new Error('无法加载识别组件，请检查网络'));};
+        document.head.appendChild(s2);
+      };
+      document.head.appendChild(s);
+    });
+    return _scriptPromise;
+  }
+  function getFastWorker(onProgress){
+    if(_wPromise)return _wPromise;
+    _wPromise=ensureTesseractScript().then(function(){
+      return window.Tesseract.createWorker('chi_sim+eng',1,TESS_OPTS);
+    }).then(function(w){
+      return w.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'}).then(function(){window.__kgxWorkerReady=true;return w;});
+    }).catch(function(err){_wPromise=null;throw err;});
+    return _wPromise;
+  }
+  // 图片压缩+灰度：大图缩小到宽 1100px，去掉彩色噪点，识别快数倍
+  function compressForOCR(src){
+    return new Promise(function(resolve){
+      try{
+        if(typeof HTMLCanvasElement!=='undefined' && src instanceof HTMLCanvasElement){resolve(canvasSimplify(src));return;}
+        var img=new Image(),objUrl=null;
+        var done=false;
+        function fin(val){if(done)return;done=true;if(objUrl)try{URL.revokeObjectURL(objUrl);}catch(e){}resolve(val);}
+        img.crossOrigin='anonymous';
+        img.onload=function(){
+          try{fin(canvasSimplify(img));}catch(e){fin(src);}
+        };
+        img.onerror=function(){fin(src);};
+        if(typeof src==='string'){img.src=src;}
+        else{objUrl=URL.createObjectURL(src);img.src=objUrl;}
+        setTimeout(function(){fin(src);},3000);
+      }catch(e){resolve(src);}
+    });
+  }
+  function canvasSimplify(source){
+    var w=source.width,h=source.height,maxW=1100;
+    if(!w||!h)return source;
+    if(w>maxW){h=Math.round(h*maxW/w);w=maxW;}
+    var c=document.createElement('canvas');c.width=w;c.height=h;
+    var ctx=c.getContext('2d');
+    ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);
+    ctx.drawImage(source,0,0,w,h);
+    var d=ctx.getImageData(0,0,w,h),data=d.data;
+    for(var i=0;i<data.length;i+=4){
+      var g=data[i]*0.299+data[i+1]*0.587+data[i+2]*0.114;
+      // 简单对比度拉伸，让文字更黑、背景更白
+      g=(g-128)*1.35+128;g=g<0?0:(g>255?255:g);
+      data[i]=data[i+1]=data[i+2]=g;
+    }
+    ctx.putImageData(d,0,0);
+    return c;
+  }
+  function fastRecognize(image,onProgress){
+    var p=_wQueue.then(function(){
+      if(onProgress)try{onProgress({status:'recognizing text',progress:0});}catch(e){}
+      var cv=null;
+      return compressForOCR(image).then(function(c){
+        cv=c;
+        return getFastWorker(onProgress);
+      }).then(function(w){
+        return w.recognize(cv);
+      });
+    });
+    _wQueue=p.catch(function(){});
+    return p;
+  }
+  // 拦截原版的 Tesseract.recognize 调用：原版错题上传截图识别同样享受复用引擎与轻量模型，不改原代码
+  function patchGlobalRecognize(){
+    if(!window.Tesseract||window.Tesseract.__fastPatched)return;
+    var origRec=window.Tesseract.recognize.bind(window.Tesseract);
+    window.Tesseract.recognize=function(image,langs,opts){
+      var logger=opts&&opts.logger;
+      // 非中英文组合时回退原生调用（罕见），中英文统一走复用加速通道
+      if(langs&&String(langs)!=='chi_sim+eng'&&String(langs)!=='eng')return origRec(image,langs,opts);
+      return fastRecognize(image,logger).then(function(r){return {data:{text:(r&&r.data&&r.data.text)?r.data.text:''}};});
+    };
+    window.Tesseract.__fastPatched=true;
+  }
+  // 轮询挂接：原版懒加载 Tesseract 后自动接上加速通道；页面空闲 2.5 秒后在后台预热模型，第一次识别也不用等下载
+  var _patchTimer=setInterval(function(){if(window.Tesseract){patchGlobalRecognize();clearInterval(_patchTimer);}},500);
+  setTimeout(function(){
+    if(navigator.onLine!==false){getFastWorker().then(function(){patchGlobalRecognize();}).catch(function(){});}
+  },2500);
+
+  // 全局 OCR 弹窗
+  function openOCRModal(){
+    var m=document.getElementById('kgx-ocr-mask');
+    if(!m){
+      m=document.createElement('div');m.id='kgx-ocr-mask';m.className='kgx-modal-mask';
+      m.innerHTML='<div class="kgx-modal-box">'+
+        '<h3 style="margin:0 0 8px;color:#3d7eff">⚡ 高速图片文字识别（常驻引擎 · 不限错题）</h3>'+
+        '<p style="font-size:12px;color:#777;margin:0 0 8px">已启用：引擎复用不重复加载、轻量中文模型、大图自动压缩灰度。首次后台预热完成后识别很快。</p>'+
+        '<input type="file" id="kgx-ocr-file" accept="image/*" style="margin:8px 0">'+
+        '<textarea id="kgx-ocr-out" class="kgx-in kgx-in-area" style="min-height:180px" placeholder="识别结果会显示在这里…"></textarea>'+
+        '<div><button class="kgx-btn" id="kgx-ocr-copy">复制文字</button><button class="kgx-btn kgx-btn-g" id="kgx-ocr-fill">填入上方错题题干</button><button class="kgx-btn kgx-btn-gray" id="kgx-ocr-close">关闭</button></div>'+
+      '</div>';
+      document.body.appendChild(m);
+      m.onclick=function(e){if(e.target===m)m.classList.remove('on');};
+      document.getElementById('kgx-ocr-close').onclick=function(){m.classList.remove('on');};
+      document.getElementById('kgx-ocr-copy').onclick=function(){
+        var v=document.getElementById('kgx-ocr-out').value;
+        if(navigator.clipboard)navigator.clipboard.writeText(v);notify('已复制');
+      };
+      document.getElementById('kgx-ocr-fill').onclick=function(){
+        document.getElementById('kgx-q').value=document.getElementById('kgx-ocr-out').value;
+        m.classList.remove('on');openExtView();
+      };
+      document.getElementById('kgx-ocr-file').onchange=function(ev){
+        var f=ev.target.files[0];if(!f)return;
+        var t0=Date.now();
+        _curProgText=document.getElementById('kgx-ocr-out');_curProgText.value='正在压缩并高速识别…';
+        fastRecognize(f).then(function(r){
+          var sec=((Date.now()-t0)/1000).toFixed(1);
+          document.getElementById('kgx-ocr-out').value=(r&&r.data&&r.data.text?r.data.text:'').trim()+'\n\n—— 本次耗时 '+sec+' 秒';
+        }).catch(function(err){
+          document.getElementById('kgx-ocr-out').value='识别失败：'+(err&&err.message?err.message:err);
+        });
+      };
+    }
+    m.classList.add('on');
+  }
+
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountUI);
+  else mountUI();
+})();
 
 </script>
 <div data-html-page-server-download-watermark="true" aria-label="Doubao AI" style="position:fixed!important;right:12px!important;bottom:12px!important;z-index:2147483647!important;pointer-events:none!important;user-select:none!important;display:block!important;margin:0!important;padding:0!important;line-height:0!important;"><svg width="60" height="14" viewBox="0 0 60 14" fill="none" xmlns="http://www.w3.org/2000/svg">
