@@ -2775,7 +2775,7 @@
 
 </script>
 
-<!-- ===== 增量追加模块：错题记忆卡联动 + 高速OCR（原代码未改动） ===== -->
+<!-- ===== 增量追加模块：错题三入口合一+AI批量+高速OCR（原代码未改动） ===== -->
 <style id="kgx-ext-style">
 /* 以下为增量扩展样式，全部带 kgx- 前缀，不影响原版任何样式 */
 .kgx-wrap{padding:4px 0 30px}
@@ -2807,6 +2807,18 @@ body.light .kgx-card,.kgx-card{background:#fff;color:#222;border:1px solid #e5e7
   #kgx-print-root,#kgx-print-root *{visibility:visible !important}
   #kgx-print-root{display:block !important;position:fixed;left:0;top:0;width:100%;padding:10px;background:#fff}
 }
+
+/* 合并收纳样式 */
+#tabs{flex-wrap:nowrap !important;overflow-x:auto;align-items:center}
+.kgx-more-wrap{position:relative;white-space:nowrap}
+.kgx-more-menu{display:none;position:absolute;top:calc(100% + 6px);left:0;min-width:150px;background:#fff;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.16);padding:6px;z-index:9999;border:1px solid #e5e7f0}
+.kgx-more-menu.on{display:block !important}
+.kgx-more-menu .tab{display:block !important;padding:10px 14px !important;color:#333 !important;background:transparent !important;border-radius:8px;font-size:14px}
+.kgx-more-menu .tab.on{background:#eef3ff !important;color:#3d7eff !important}
+details.kgx-card summary{outline:none;list-style:none}
+details.kgx-card summary::-webkit-details-marker{display:none}
+details.kgx-card summary:before{content:'▸ ';color:#3d7eff}
+details.kgx-card[open] summary:before{content:'▾ '}
 
 </style>
 <script id="kgx-ext-script">
@@ -2847,87 +2859,154 @@ body.light .kgx-card,.kgx-card{background:#fff;color:#222;border:1px solid #e5e7
 
   function mountUI(){
     var tabs=document.getElementById('tabs');
-    if(!tabs||document.getElementById('kgx-tab-btn'))return;
-    var tab=document.createElement('div');
-    tab.className='tab';tab.id='kgx-tab-btn';tab.setAttribute('data-v','extplus');
-    tab.textContent='✨ 错题记忆卡联动';
-    tab.onclick=openExtView;
-    tabs.appendChild(tab);
+    if(!tabs||document.getElementById('kgx-err-unified-box'))return;
 
+    // 不新增任何顶部标签，原版顶部标签保持原样
+    // 2) 辅助视图（只承载「打卡报备」「接口与备份」，平时隐藏）
     var firstView=document.getElementById('v-home');
     var parent=firstView?firstView.parentNode:document.body;
-    var view=document.createElement('div');
-    view.className='view';view.id='v-extplus';
-    view.innerHTML=buildHTML();
-    parent.appendChild(view);
+    var helper=document.createElement('div');
+    helper.className='view';helper.id='v-kgx-helper';
+    helper.innerHTML=buildHelperHTML();
+    parent.appendChild(helper);
 
-    var btnO=document.createElement('button');
-    btnO.className='kgx-btn kgx-float-ocr';btnO.id='kgx-ocr-float';btnO.textContent='📷 识图提取文字';
-    btnO.onclick=openOCRModal;document.body.appendChild(btnO);
+    // 3) 核心：把「图片批量OCR + AI解析」和「手动录入」直接放进原版错题本页面顶部
+    var errView=document.getElementById('v-errors');
+    if(errView){
+      var box=document.createElement('div');
+      box.id='kgx-err-unified-box';
+      box.innerHTML=buildErrBoxHTML();
+      errView.insertBefore(box,errView.firstChild);
+    }
 
     bindEvents();
+    bindAiEvents();
+    bindMergedUI();
+    loadAiConfUI();
     renderLists();
+    renderAiPreview();
 
-    if(sessionStorage.getItem('kgxt_ext_reopen')==='1'){
+    if(sessionStorage.getItem('kgxt_ext_reopen')){
+      var r=sessionStorage.getItem('kgxt_ext_reopen');
       sessionStorage.removeItem('kgxt_ext_reopen');
-      setTimeout(openExtView,120);
-      setTimeout(function(){notify('✅ 已写入原版错题集，并自动生成记忆卡（已排入艾宾浩斯复习）。');},350);
+      setTimeout(function(){
+        openErrUnified(r==='ai'?'img':'man');
+        notify('✅ 已保存到错题本，并自动生成记忆卡（已排入艾宾浩斯复习）。');
+      },200);
     }
   }
 
-  function openExtView(){
-    document.querySelectorAll('.view').forEach(function(x){x.classList.toggle('on',x.id==='v-extplus');});
-    document.querySelectorAll('#tabs .tab').forEach(function(t){t.classList.toggle('on',t.id==='kgx-tab-btn');});
-    renderLists();
+  function openErrUnified(mode){
+    var origTab=document.querySelector('#tabs .tab[data-v="errors"]');
+    if(origTab)origTab.click();
+    switchErrPane(mode||'img');
     window.scrollTo(0,0);
   }
+  function openExtView(sub){openErrUnified(sub==='man'?'man':'img');}
+  function openAiView(){openErrUnified('img');}
 
-  function buildHTML(){
-    return '<div class="kgx-wrap">'+
-      '<div class="kgx-card">'+
-        '<h3>🔐 账号与跨设备同步</h3>'+
-        '<p class="kgx-mute">纯静态网页无法对接微信/QQ/短信验证码。这里按账号保存整套数据快照（含原版错题、记忆卡、打卡台账），换平板/手机登录同一账号并导入备份 JSON 即可互通。当前状态：<b id="kgx-sess-label">未登录账号（当前使用浏览器默认数据）</b></p>'+
-        '<div class="kgx-row"><input class="kgx-in" id="kgx-u" placeholder="账号"><input class="kgx-in" id="kgx-p" type="password" placeholder="密码"></div>'+
-        '<div class="kgx-row">'+
-          '<button class="kgx-btn" id="kgx-login">登录账号</button>'+
-          '<button class="kgx-btn kgx-btn-o" id="kgx-reg">注册新账号</button>'+
-          '<button class="kgx-btn kgx-btn-gray" id="kgx-logout">退出账号</button>'+
-          '<button class="kgx-btn kgx-btn-g" id="kgx-exp">导出全量备份JSON</button>'+
-          '<button class="kgx-btn" id="kgx-imp">导入备份JSON</button>'+
-        '</div><input type="file" id="kgx-imp-file" accept=".json" style="display:none">'+
+  function switchErrPane(mode){
+    var pi=document.getElementById('kgx-err-pane-img'),pm=document.getElementById('kgx-err-pane-man');
+    var bi=document.getElementById('kgx-err-tab-img'),bm=document.getElementById('kgx-err-tab-man');
+    if(!pi||!pm)return;
+    pi.style.display=(mode==='img'?'block':'none');
+    pm.style.display=(mode==='man'?'block':'none');
+    bi.className='kgx-btn'+(mode==='img'?'':' kgx-btn-gray');
+    bm.className='kgx-btn'+(mode==='man'?'':' kgx-btn-gray');
+  }
+  function showHelper(n){
+    document.querySelectorAll('.view').forEach(function(x){x.classList.toggle('on',x.id==='v-kgx-helper');});
+    document.querySelectorAll('#tabs .tab').forEach(function(t){t.classList.remove('on');});
+
+    document.getElementById('kgx-sub-pane-1').style.display=(n===1?'block':'none');
+    document.getElementById('kgx-sub-pane-2').style.display=(n===2?'block':'none');
+    loadAiConfUI();renderLists();
+    window.scrollTo(0,0);
+  }
+  function bindMergedUI(){
+    document.getElementById('kgx-err-tab-img').onclick=function(){switchErrPane('img');};
+    document.getElementById('kgx-err-tab-man').onclick=function(){switchErrPane('man');};
+    document.getElementById('kgx-go-ai-cfg').onclick=function(){showHelper(2);};
+    document.getElementById('kgx-open-ck-btn').onclick=function(){showHelper(1);};
+  }
+  function buildErrBoxHTML(){
+    return '<div class="kgx-card">'+
+      '<h3 style="margin-bottom:8px">✏️ 错题录入（图片识别 · AI解析 · 手动录入）</h3>'+
+      '<div style="margin-bottom:10px">'+
+        '<button class="kgx-btn" id="kgx-err-tab-img">📷 图片批量识别 / AI</button>'+
+        '<button class="kgx-btn kgx-btn-gray" id="kgx-err-tab-man">✍️ 手动录入错题</button>'+
+        '<span style="float:right">'+
+          '<button class="kgx-btn kgx-btn-o" id="kgx-go-ai-cfg">⚙️ AI接口设置</button>'+
+          '<button class="kgx-btn kgx-btn-o" id="kgx-open-ck-btn">⏱ 打卡报备</button>'+
+        '</span>'+
       '</div>'+
-
-      '<div class="kgx-card">'+
-        '<h3>📝 错题录入 → 自动生成记忆卡（写入原版错题集和记忆卡库）</h3>'+
+      '<div id="kgx-err-pane-img">'+
+        '<p class="kgx-mute" id="kgx-ai-status-hint" style="margin-bottom:6px"></p>'+
+        '<input type="file" id="kgx-ai-files" accept="image/*" multiple style="margin:8px 0;font-size:14px">'+
+        '<div>'+
+          '<button class="kgx-btn kgx-btn-g" id="kgx-ai-run">🚀 识别文字 + AI生成解析</button>'+
+          '<button class="kgx-btn kgx-btn-gray" id="kgx-ai-ocr-only">只提取文字</button>'+
+        '</div>'+
+        '<p class="kgx-mute">一次最多35张，先本地提取文字，再由 AI 自动填科目/错因/解析；识别完在下方核对后再入库。</p>'+
+        '<p id="kgx-ai-progress" class="kgx-mute" style="font-size:14px;color:#3d7eff;font-weight:600;margin-top:6px"></p>'+
+        '<div id="kgx-ai-log" class="kgx-item" style="display:none;max-height:120px;overflow:auto;font-size:13px;white-space:pre-wrap"></div>'+
+        '<div id="kgx-preview-card" style="display:none;margin-top:12px;border-top:1px dashed #ccd5ee;padding-top:10px">'+
+          '<h3>🔍 核对识别结果（可直接修改）</h3>'+
+          '<div id="kgx-ai-preview"></div>'+
+          '<div id="kgx-ai-confirm-bar">'+
+            '<button class="kgx-btn kgx-btn-g" id="kgx-ai-commit">✅ 确认全部存入错题本</button>'+
+            '<button class="kgx-btn kgx-btn-o" id="kgx-ai-retry-ai">重新AI解析</button>'+
+            '<button class="kgx-btn kgx-btn-gray" id="kgx-ai-clear">清空草稿</button>'+
+          '</div>'+
+        '</div>'+
+      '</div>'+
+      '<div id="kgx-err-pane-man" style="display:none">'+
         '<div class="kgx-row"><select class="kgx-in" id="kgx-cat">'+
-          '<option value="政治理论/常识">政治理论/常识</option>'+
-          '<option value="言语理解">言语理解</option>'+
-          '<option value="判断推理">判断推理</option>'+
-          '<option value="资料分析">资料分析</option>'+
-          '<option value="数量关系">数量关系</option>'+
-          '<option value="申论">申论</option>'+
-        '</select><input class="kgx-in" id="kgx-subtype" placeholder="细分题型/考点（如：资料分析-增长率，可留空）"></div>'+
-        '<textarea class="kgx-in kgx-in-area" id="kgx-q" placeholder="题干（可点右下角「📷 识图提取文字」拍照识别后一键填入）"></textarea>'+
+          '<option value="政治理论/常识">政治理论/常识</option><option value="言语理解">言语理解</option><option value="判断推理">判断推理</option><option value="资料分析">资料分析</option><option value="数量关系">数量关系</option><option value="申论">申论</option>'+
+        '</select><input class="kgx-in" id="kgx-subtype" placeholder="题型（可空）"></div>'+
+        '<textarea class="kgx-in kgx-in-area" id="kgx-q" placeholder="题干"></textarea>'+
         '<div class="kgx-row"><input class="kgx-in" id="kgx-ans" placeholder="正确答案"><input class="kgx-in" id="kgx-point" placeholder="核心考点"></div>'+
-        '<textarea class="kgx-in kgx-in-area" id="kgx-cause" placeholder="自填错因：为什么做错"></textarea>'+
-        '<textarea class="kgx-in kgx-in-area" id="kgx-fix" placeholder="扭转理解：正确思路/解析是什么"></textarea>'+
-        '<textarea class="kgx-in kgx-in-area" id="kgx-tip" placeholder="避坑要点：下次如何避免"></textarea>'+
+        '<textarea class="kgx-in kgx-in-area" id="kgx-cause" placeholder="错因"></textarea>'+
+        '<textarea class="kgx-in kgx-in-area" id="kgx-fix" placeholder="正确解析 / 扭转理解"></textarea>'+
+        '<textarea class="kgx-in kgx-in-area" id="kgx-tip" placeholder="避坑要点"></textarea>'+
         '<button class="kgx-btn kgx-btn-g" id="kgx-save-err">保存错题 + 自动生成记忆卡</button>'+
-        '<p class="kgx-mute">保存后页面自动刷新载入原版数据，新错题进入「错题本」，记忆卡进入「记忆卡」艾宾浩斯复习队列。</p>'+
       '</div>'+
-
-      '<div class="kgx-card">'+
-        '<h3>⏱ 今日打卡联动</h3>'+
-        '<input class="kgx-in" id="kgx-ck-content" placeholder="今日学习内容（如：资料分析刷题 + 言语复盘）">'+
-        '<div class="kgx-row"><input class="kgx-in" id="kgx-plan" placeholder="计划时长（分钟）"><input class="kgx-in" id="kgx-real" placeholder="实际时长（分钟）"><input class="kgx-in" id="kgx-prog" placeholder="完成进度 %（如85）"></div>'+
-        '<textarea class="kgx-in kgx-in-area" id="kgx-note" placeholder="备注 / 复盘感受"></textarea>'+
-        '<div class="kgx-row"><button class="kgx-btn kgx-btn-g" id="kgx-save-ck">保存今日打卡记录</button><button class="kgx-btn kgx-btn-o" id="kgx-report-btn">生成打卡报备纸（给家人报备）</button></div>'+
+    '</div>';
+  }
+  function buildHelperHTML(){
+    return '<div class="kgx-wrap">'+
+      '<div id="kgx-sub-pane-1" style="display:none">'+
+        '<div class="kgx-card">'+
+          '<h3>⏱ 今日打卡与报备</h3>'+
+          '<input class="kgx-in" id="kgx-ck-content" placeholder="今日学习内容">'+
+          '<div class="kgx-row"><input class="kgx-in" id="kgx-plan" placeholder="计划分钟"><input class="kgx-in" id="kgx-real" placeholder="实际分钟"><input class="kgx-in" id="kgx-prog" placeholder="进度 %"></div>'+
+          '<textarea class="kgx-in kgx-in-area" id="kgx-note" placeholder="备注"></textarea>'+
+          '<button class="kgx-btn kgx-btn-g" id="kgx-save-ck">保存打卡</button><button class="kgx-btn kgx-btn-o" id="kgx-report-btn">生成打卡报备纸</button>'+
+          '<div id="kgx-paper-preview" style="margin-top:10px"></div>'+
+        '</div>'+
+        '<details class="kgx-card"><summary style="cursor:pointer;font-weight:600;color:#3d7eff">📊 今日错题/记忆卡与历史记录</summary>'+
+          '<div id="kgx-today-cards"></div><div id="kgx-today-errors"></div><div id="kgx-history"></div>'+
+        '</details>'+
       '</div>'+
-
-      '<div class="kgx-card"><h3>🧠 今日记忆卡摘要</h3><div id="kgx-today-cards"></div></div>'+
-      '<div class="kgx-card"><h3>📝 今日错题摘要</h3><div id="kgx-today-errors"></div></div>'+
-      '<div class="kgx-card"><h3>🗂 历史联动打卡记录</h3><div id="kgx-history"></div></div>'+
-      '<div class="kgx-card"><h3>📄 打卡报备纸预览</h3><div id="kgx-paper-preview"></div></div>'+
+      '<div id="kgx-sub-pane-2" style="display:none">'+
+        '<div class="kgx-card">'+
+          '<h3>🤖 AI 接口配置（下拉选择平台，只需设置一次）</h3>'+
+          '<select class="kgx-in" id="kgx-ai-provider">'+
+            '<option value="volc">火山方舟（豆包）· 推荐</option><option value="deepseek">DeepSeek</option><option value="qwen">通义千问</option><option value="kimi">Kimi</option><option value="custom">自定义接口</option>'+
+          '</select>'+
+          '<select class="kgx-in" id="kgx-ai-model-sel"></select>'+
+          '<div class="kgx-row"><input class="kgx-in" id="kgx-ai-url" placeholder="接口地址（选平台自动填）" style="flex:2"><input class="kgx-in" id="kgx-ai-model" placeholder="模型名或ep-接入点ID"></div>'+
+          '<div class="kgx-row"><input class="kgx-in" id="kgx-ai-key" type="password" placeholder="粘贴 API Key（只存本地）"><label style="font-size:13px;white-space:nowrap"><input type="checkbox" id="kgx-ai-auto" checked style="width:auto;margin-right:4px">自动AI解析</label></div>'+
+          '<button class="kgx-btn" id="kgx-ai-save-cfg">保存接口配置</button>'+
+        '</div>'+
+        '<div class="kgx-card">'+
+          '<h3>🔐 账号与跨设备备份</h3><p class="kgx-mute" id="kgx-sess-label">未登录账号</p>'+
+          '<div class="kgx-row"><input class="kgx-in" id="kgx-u" placeholder="账号"><input class="kgx-in" id="kgx-p" type="password" placeholder="密码"></div>'+
+          '<button class="kgx-btn" id="kgx-login">登录</button><button class="kgx-btn kgx-btn-o" id="kgx-reg">注册</button><button class="kgx-btn kgx-btn-gray" id="kgx-logout">退出</button>'+
+          '<hr style="margin:10px 0;border:0;border-top:1px solid #e5e7f0">'+
+          '<button class="kgx-btn kgx-btn-g" id="kgx-exp">导出全量备份JSON</button><button class="kgx-btn" id="kgx-imp">导入备份JSON</button><input type="file" id="kgx-imp-file" accept=".json" style="display:none">'+
+        '</div>'+
+      '</div>'+
     '</div>';
   }
 
@@ -3077,6 +3156,300 @@ body.light .kgx-card,.kgx-card{background:#fff;color:#222;border:1px solid #e5e7
         }catch(e){notify('导入失败：文件格式不正确');}
       };
       fr.readAsText(f);
+    };
+  }
+
+  // ================= AI 批量错题识别与解析（增量模块） =================
+  var AI_CONF_KEY='kgx_ai_conf_v1';
+  var aiDrafts=[];
+  var AI_CATS=['政治理论/常识','言语理解','判断推理','资料分析','数量关系','申论'];
+  function getAiConf(){
+    var def={url:'',model:'',key:'',auto:true};
+    try{
+      var saved=localStorage.getItem(AI_CONF_KEY);
+      if(saved)return Object.assign(def,JSON.parse(saved));
+    }catch(e){}
+    try{
+      var o=JSON.parse(getOrigRaw()||'{}');
+      if(o.ai&&o.ai.url&&o.ai.key)return {url:o.ai.url,model:o.ai.model||'',key:o.ai.key,auto:o.ai.auto!==false};
+    }catch(e){}
+    return def;
+  }
+  function saveAiConf(c){localStorage.setItem(AI_CONF_KEY,JSON.stringify(c));}
+  var AI_PRESETS={
+    volc:{url:'https://ark.cn-beijing.volces.com/api/v3',models:[['doubao-1-5-pro-32k-250115','豆包 1.5 Pro 32K（能力强）'],['doubao-1-5-lite-32k-250115','豆包 1.5 Lite 32K（便宜快速）'],['__custom__','其他模型 / ep-接入点ID（手动填下方框）']]},
+    deepseek:{url:'https://api.deepseek.com/v1',models:[['deepseek-chat','DeepSeek-V3（对话/错题解析）'],['deepseek-reasoner','DeepSeek-R1（深度推理）']]},
+    qwen:{url:'https://dashscope.aliyuncs.com/compatible-mode/v1',models:[['qwen-plus','通义千问 qwen-plus（均衡推荐）'],['qwen-max','通义千问 qwen-max（能力强）'],['qwen-turbo','通义千问 qwen-turbo（快速便宜）']]},
+    kimi:{url:'https://api.moonshot.cn/v1',models:[['moonshot-v1-8k','Kimi moonshot-v1-8k'],['moonshot-v1-32k','Kimi moonshot-v1-32k（长题干）']]},
+    custom:{url:'',models:[['__custom__','手动输入模型名']]}
+  };
+  function fillModelSelect(prov,curModel){
+    var sel=document.getElementById('kgx-ai-model-sel');if(!sel)return;
+    var p=AI_PRESETS[prov]||AI_PRESETS.custom;
+    sel.innerHTML=p.models.map(function(m){return '<option value="'+m[0]+'">'+m[1]+'</option>';}).join('');
+    if(curModel){
+      var found=p.models.some(function(m){return m[0]===curModel;});
+      sel.value=found?curModel:'__custom__';
+    }
+  }
+  function applyProviderUI(prov,keepCustom){
+    var p=AI_PRESETS[prov]||AI_PRESETS.custom;
+    var urlIn=document.getElementById('kgx-ai-url'),mIn=document.getElementById('kgx-ai-model');
+    if(prov!=='custom'){urlIn.value=p.url;urlIn.readOnly=true;}
+    else{urlIn.readOnly=false;if(!keepCustom)urlIn.value='';}
+    fillModelSelect(prov,null);
+    if(prov!=='custom')mIn.value=p.models[0][0];else mIn.value='';
+  }
+  function loadAiConfUI(){
+    var c=getAiConf();
+    var u=document.getElementById('kgx-ai-url');if(!u)return;
+    var prov='volc';
+    if(c.url){prov='custom';for(var k in AI_PRESETS){if(AI_PRESETS[k].url&&c.url===AI_PRESETS[k].url)prov=k;}}
+    document.getElementById('kgx-ai-provider').value=prov;
+    applyProviderUI(prov,true);
+    if(c.url)u.value=c.url;document.getElementById('kgx-ai-model').value=c.model||u.value&&document.getElementById('kgx-ai-model').value;
+    fillModelSelect(prov,c.model||'');
+    document.getElementById('kgx-ai-key').value=c.key||'';
+    document.getElementById('kgx-ai-auto').checked=c.auto!==false;
+    var hint=document.getElementById('kgx-ai-status-hint');
+    if(hint)hint.textContent=(c.url&&c.key)?('✅ 已连接 AI 解析（模型：'+(c.model||'已设置')+'）'):'⚠️ 尚未填写 API Key，当前只会提取文字；点下方「AI接口设置」填入后自动解析';
+
+  }
+  function buildAiHTML(){
+    return '<div class="kgx-wrap">'+
+      '<div class="kgx-card">'+
+        '<h3>🤖 AI 批量错题识别与自动解析</h3>'+
+        '<p class="kgx-mute">流程：上传多张错题截图（最多35张）→ 本地高速识别文字 → 联网交给 AI 自动判断科目模块、题型、错因、答案、解析、避坑要点 → 你在预览框里核对修改 → 确认后批量写入原版错题本并自动生成记忆卡。</p>'+
+        '<p class="kgx-mute">密钥安全：接口和 Key 只保存在你自己浏览器的本地存储里，不会写进网页代码，不会上传到公开仓库。</p>'+
+        '<div class="kgx-row">'+
+          '<label style="font-size:13px">选择AI平台</label><select class="kgx-in" id="kgx-ai-provider">'+
+            '<option value="volc">火山方舟（豆包）· 推荐国内稳定</option>'+
+            '<option value="deepseek">DeepSeek（深度求索）</option>'+
+            '<option value="qwen">通义千问（阿里云百炼）</option>'+
+            '<option value="kimi">Kimi（月之暗面）</option>'+
+            '<option value="custom">自定义接口（兼容OpenAI格式）</option>'+
+          '</select>'+
+        '</div>'+
+        '<div class="kgx-row">'+
+          '<label style="font-size:13px">选择模型</label><select class="kgx-in" id="kgx-ai-model-sel"></select>'+
+        '</div>'+
+        '<div class="kgx-row">'+
+          '<input class="kgx-in" id="kgx-ai-url" placeholder="接口地址（选平台后自动填入，一般不用改）" style="flex:2">'+
+          '<input class="kgx-in" id="kgx-ai-model" placeholder="模型名（自动填入；若火山方舟用ep-接入点ID可直接填这里）">'+
+        '</div>'+
+        '<div class="kgx-row"><input class="kgx-in" id="kgx-ai-key" type="password" placeholder="API Key（只存在你自己浏览器本地）"><label style="font-size:13px;white-space:nowrap"><input type="checkbox" id="kgx-ai-auto" checked style="width:auto;margin-right:4px">提取文字后自动调用AI解析</label></div>'+
+        '<button class="kgx-btn" id="kgx-ai-save-cfg">保存接口配置</button>'+
+      '</div>'+
+      '<div class="kgx-card">'+
+        '<h3>📷 批量上传错题截图（最多 35 张）</h3>'+
+        '<input type="file" id="kgx-ai-files" accept="image/*" multiple style="margin:8px 0">'+
+        '<div class="kgx-row"><button class="kgx-btn kgx-btn-g" id="kgx-ai-run">开始批量识别 + AI解析</button><button class="kgx-btn kgx-btn-gray" id="kgx-ai-ocr-only">仅本地提取文字（暂不调用AI）</button></div>'+
+        '<p id="kgx-ai-progress" class="kgx-mute" style="font-size:14px;color:#3d7eff;font-weight:600"></p>'+
+        '<div id="kgx-ai-log" class="kgx-item" style="display:none;max-height:160px;overflow:auto;font-size:13px;white-space:pre-wrap"></div>'+
+      '</div>'+
+      '<div class="kgx-card">'+
+        '<h3>🔍 入库前预览核对（可修改每一项，确认后才写入错题本）</h3>'+
+        '<div id="kgx-ai-preview"><p class="kgx-mute">暂无待入库草稿，上传图片识别后会显示在这里。</p></div>'+
+        '<div id="kgx-ai-confirm-bar" style="margin-top:12px;display:none">'+
+          '<button class="kgx-btn kgx-btn-g" id="kgx-ai-commit">✅ 确认全部存入错题本 + 生成记忆卡</button>'+
+          '<button class="kgx-btn kgx-btn-o" id="kgx-ai-retry-ai">对当前草稿重新跑 AI 解析</button>'+
+          '<button class="kgx-btn kgx-btn-gray" id="kgx-ai-clear">清空草稿</button>'+
+        '</div>'+
+      '</div>'+
+    '</div>';
+  }
+
+  function guessCatLocal(txt){
+    var rules=[
+      {c:'资料分析',k:['增长率','比重','基期','现期','同比','环比','贡献率','折线','柱状','平均数','百分点']},
+      {c:'数量关系',k:['工程','行程','排列','概率','容斥','利润','方程','速度','浓度']},
+      {c:'判断推理',k:['削弱','加强','定义','类比','图推','推理','论证','对称','逻辑']},
+      {c:'言语理解',k:['主旨','意图','成语','词语','填空','文段','句子','作者']},
+      {c:'申论',k:['概括','对策','公文','作文','材料一']},
+      {c:'政治理论/常识',k:['政治','法律','宪法','方针','理论','历史','文化']}
+    ];
+    for(var i=0;i<rules.length;i++)for(var j=0;j<rules[i].k.length;j++)if(txt.indexOf(rules[i].k[j])>=0)return rules[i].c;
+    return '言语理解';
+  }
+
+  function callAiParse(text){
+    var c=getAiConf();
+    var url=(c.url||'').trim().replace(/\/+$/,'');
+    if(!/\/chat\/completions$/.test(url))url+='/chat/completions';
+    var prompt='请作为公务员考试错题分析老师，根据以下OCR识别出的题目文字，输出严格JSON（不要任何多余文字和markdown标记），字段为：\n'+
+      '{"cat":"从[政治理论/常识,言语理解,判断推理,资料分析,数量关系,申论]中选一个最准确的", '+
+      '"subType":"细分题型，如逻辑填空/定义判断/增长率", "point":"本题核心考点", '+
+      '"qText":"整理干净后的完整题干（保留选项A B C D）", "answer":"正确答案及简要理由", '+
+      '"cause":"这类题考生最容易犯的错因", "analysis":"详细的分步解析与正确做题思路", "trap":"下次做题避坑要点"}\n'+
+      'OCR题目文字：\n'+text;
+    return fetch(url,{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.key},
+      body:JSON.stringify({model:c.model,temperature:0.2,messages:[
+        {role:'system',content:'你是公考行测申论错题分析专家，只输出合法JSON。'},
+        {role:'user',content:prompt}
+      ]})
+    }).then(function(res){
+      if(!res.ok)return res.text().then(function(t){throw new Error('接口返回 '+res.status+'：'+t.slice(0,120));});
+      return res.json();
+    }).then(function(j){
+      var content=j.choices&&j.choices[0]&&j.choices[0].message?j.choices[0].message.content:'';
+      content=String(content||'').replace(/```json/gi,'').replace(/```/g,'').trim();
+      var m=content.match(/\{[\s\S]*\}/);
+      if(!m)throw new Error('AI未返回JSON');
+      var o=JSON.parse(m[0]);
+      if(AI_CATS.indexOf(o.cat)<0)o.cat=guessCatLocal(text);
+      return {
+        cat:o.cat,subType:o.subType||o.cat+'综合',point:o.point||'',qText:o.qText||text,
+        answer:o.answer||'',cause:o.cause||'',analysis:o.analysis||'',trap:o.trap||'',aiOk:true
+      };
+    });
+  }
+
+  function renderAiPreview(){
+    var wrap=document.getElementById('kgx-ai-preview');
+    var bar=document.getElementById('kgx-ai-confirm-bar');
+    var card=document.getElementById('kgx-preview-card');
+    if(!aiDrafts.length){wrap.innerHTML='';bar.style.display='none';if(card)card.style.display='none';return;}
+    bar.style.display='block';if(card)card.style.display='block';
+    wrap.innerHTML=aiDrafts.map(function(d,idx){
+      var catOpts=AI_CATS.map(function(c){return '<option value="'+c+'"'+(d.cat===c?' selected':'')+'>'+c+'</option>';}).join('');
+      return '<div class="kgx-item" data-ai-idx="'+idx+'">'+
+        '<div style="margin-bottom:4px"><b>草稿 '+(idx+1)+'</b> '+(d.aiOk?'<span class="kgx-tag">AI已解析</span>':'<span class="kgx-tag" style="background:#fff3cd;color:#856404">本地推测·请核对或调AI</span>')+'</div>'+
+        '<div class="kgx-row"><select class="kgx-in kgx-ai-cat" style="flex:1">'+catOpts+'</select><input class="kgx-in kgx-ai-sub" value="'+esc(d.subType)+'" placeholder="题型"></div>'+
+        '<input class="kgx-in kgx-ai-point" value="'+esc(d.point)+'" placeholder="核心考点">'+
+        '<textarea class="kgx-in kgx-in-area kgx-ai-q">'+esc(d.qText)+'</textarea>'+
+        '<input class="kgx-in kgx-ai-ans" value="'+esc(d.answer)+'" placeholder="正确答案">'+
+        '<textarea class="kgx-in kgx-in-area kgx-ai-cause" placeholder="错因">'+esc(d.cause)+'</textarea>'+
+        '<textarea class="kgx-in kgx-in-area kgx-ai-ana" placeholder="详细解析" style="min-height:90px">'+esc(d.analysis)+'</textarea>'+
+        '<textarea class="kgx-in kgx-in-area kgx-ai-trap" placeholder="避坑要点">'+esc(d.trap)+'</textarea>'+
+        '<button class="kgx-btn kgx-btn-r" data-ai-del="'+idx+'">移除这条草稿</button>'+
+      '</div>';
+    }).join('');
+    wrap.querySelectorAll('[data-ai-del]').forEach(function(b){
+      b.onclick=function(){collectAiPreviewInputs();aiDrafts.splice(+b.getAttribute('data-ai-del'),1);renderAiPreview();};
+    });
+  }
+  function collectAiPreviewInputs(){
+    var nodes=document.querySelectorAll('#kgx-ai-preview [data-ai-idx]');
+    nodes.forEach(function(n){
+      var idx=+n.getAttribute('data-ai-idx');if(!aiDrafts[idx])return;
+      aiDrafts[idx].cat=n.querySelector('.kgx-ai-cat').value;
+      aiDrafts[idx].subType=n.querySelector('.kgx-ai-sub').value.trim();
+      aiDrafts[idx].point=n.querySelector('.kgx-ai-point').value.trim();
+      aiDrafts[idx].qText=n.querySelector('.kgx-ai-q').value.trim();
+      aiDrafts[idx].answer=n.querySelector('.kgx-ai-ans').value.trim();
+      aiDrafts[idx].cause=n.querySelector('.kgx-ai-cause').value.trim();
+      aiDrafts[idx].analysis=n.querySelector('.kgx-ai-ana').value.trim();
+      aiDrafts[idx].trap=n.querySelector('.kgx-ai-trap').value.trim();
+    });
+  }
+
+  function saveAiConfFromUI(){
+    var c={url:document.getElementById('kgx-ai-url').value.trim(),model:document.getElementById('kgx-ai-model').value.trim(),key:document.getElementById('kgx-ai-key').value.trim(),auto:document.getElementById('kgx-ai-auto').checked};
+    saveAiConf(c);return c;
+  }
+
+  function runAiBatchFiles(forceOnlyOcr){
+    var inp=document.getElementById('kgx-ai-files');
+    var files=Array.prototype.slice.call(inp.files||[]);
+    if(!files.length)return notify('请先选择要上传的错题截图（可多选，最多35张）');
+    if(files.length>35)return notify('单次最多上传35张图片，请分批上传');
+    var cfg=saveAiConfFromUI();
+    var useAi=!forceOnlyOcr&&cfg.auto&&!!(cfg.url&&cfg.model&&cfg.key);
+    var prog=document.getElementById('kgx-ai-progress');
+    var logBox=document.getElementById('kgx-ai-log');logBox.style.display='block';logBox.textContent='';
+    aiDrafts=[];renderAiPreview();
+
+    var seq=Promise.resolve();var okCount=0,failCount=0;
+    files.forEach(function(f,i){
+      seq=seq.then(function(){
+        prog.textContent='正在本地提取文字：第 '+(i+1)+' / '+files.length+' 张…';
+        return fastRecognize(f).then(function(r){
+          var txt=((r&&r.data&&r.data.text)||'').trim();
+          if(!txt){failCount++;logBox.textContent+='第'+(i+1)+'张：未识别到文字，已跳过\n';return;}
+          if(useAi){
+            prog.textContent='第 '+(i+1)+' / '+files.length+' 张已提取文字，AI 正在分析模块与解析…';
+            return callAiParse(txt).then(function(d){
+              aiDrafts.push(d);okCount++;
+              logBox.textContent+='第'+(i+1)+'张：AI解析成功（'+d.cat+'）\n';
+            }).catch(function(e){
+              okCount++;
+              aiDrafts.push({cat:guessCatLocal(txt),subType:'',point:'',qText:txt,answer:'',cause:'',analysis:'',trap:'',aiOk:false});
+              logBox.textContent+='第'+(i+1)+'张：文字已提取，但AI接口失败（'+e.message+'），已生成草稿供你修改\n';
+            });
+          }else{
+            okCount++;
+            aiDrafts.push({cat:guessCatLocal(txt),subType:'',point:'',qText:txt,answer:'',cause:'',analysis:'',trap:'',aiOk:false});
+            logBox.textContent+='第'+(i+1)+'张：本地文字提取完成（未调用AI）\n';
+          }
+        }).catch(function(e){
+          failCount++;logBox.textContent+='第'+(i+1)+'张：识别出错（'+e.message+'），已跳过\n';
+        });
+      });
+    });
+    seq.then(function(){
+      prog.textContent='全部处理结束：成功 '+okCount+' 张，失败/跳过 '+failCount+' 张。请核对下方预览后点确认入库。';
+      renderAiPreview();
+      inp.value='';
+    });
+  }
+
+  function bindAiEvents(){
+    document.getElementById('kgx-ai-provider').onchange=function(){
+      var prov=this.value;
+      applyProviderUI(prov,false);
+      saveAiConfFromUI();
+    };
+    document.getElementById('kgx-ai-model-sel').onchange=function(){
+      var v=this.value;
+      if(v&&v!=='__custom__')document.getElementById('kgx-ai-model').value=v;
+      saveAiConfFromUI();
+    };
+    document.getElementById('kgx-ai-save-cfg').onclick=function(){saveAiConfFromUI();notify('接口配置已保存到本浏览器');if(typeof loadAiConfUI==='function'){setTimeout(loadAiConfUI,30);}};
+    document.getElementById('kgx-ai-run').onclick=function(){runAiBatchFiles(false);};
+    document.getElementById('kgx-ai-ocr-only').onclick=function(){runAiBatchFiles(true);};
+    document.getElementById('kgx-ai-clear').onclick=function(){aiDrafts=[];renderAiPreview();};
+    document.getElementById('kgx-ai-retry-ai').onclick=function(){
+      var cfg=saveAiConfFromUI();
+      if(!(cfg.url&&cfg.model&&cfg.key))return notify('请先填写接口地址、模型名和 API Key');
+      collectAiPreviewInputs();
+      var list=aiDrafts.slice();var seq=Promise.resolve();
+      list.forEach(function(old,idx){
+        seq=seq.then(function(){
+          document.getElementById('kgx-ai-progress').textContent='正在重新让 AI 解析第 '+(idx+1)+' / '+list.length+' 条…';
+          return callAiParse(old.qText).then(function(d){aiDrafts[idx]=d;}).catch(function(e){notify('第'+(idx+1)+'条AI解析失败：'+e.message);});
+        });
+      });
+      seq.then(function(){document.getElementById('kgx-ai-progress').textContent='重新解析完成';renderAiPreview();});
+    };
+    document.getElementById('kgx-ai-commit').onclick=function(){
+      collectAiPreviewInputs();
+      if(!aiDrafts.length)return notify('没有可入库的草稿');
+      var o=getOrigObj(),t=dstr(),log=getLog();if(!log.days)log.days={};if(!log.days[t])log.days[t]={};
+      if(!log.days[t].errIds)log.days[t].errIds=[];if(!log.days[t].cardIds)log.days[t].cardIds=[];
+      var base=Date.now();
+      aiDrafts.forEach(function(d,i){
+        var cat=d.cat||guessCatLocal(d.qText||'');
+        var sub=cat==='政治理论/常识'?'政治理论/常识':(cat.indexOf('言语')===0?'言语理解':(cat.indexOf('判断')===0?'判断推理':cat));
+        var st=d.subType||cat+'综合',eid='e'+(base+i*2),cid='c'+(base+i*2+1);
+        o.errors.unshift({
+          id:eid,cat:cat,sub:sub,subType:st,typeLabel:cat+'-'+st,point:d.point||'',
+          qText:d.qText||'',answer:d.answer||'',errTag:'AI批量',
+          causeSelf:d.cause||'',causeAi:d.cause||'',analysis:d.analysis||'',trap:d.trap||'',
+          idioms:[],quiz:[],images:[],accum:false,step:0,nextReview:dstr(1),reviews:[],lastReviewDate:null,createdDate:t,date:t
+        });
+        o.cards.unshift({
+          id:cid,front:'【'+cat+(d.point?'·'+d.point:'')+'】'+(d.qText||st).slice(0,80),
+          back:'✅ 正确答案：'+(d.answer||'见解析')+'\n✅ 解析：'+(d.analysis||'待补充')+'\n⚠️ 避坑：'+(d.trap||'—')+'\n📌 易错点：'+(d.cause||'—'),
+          due:dstr(1),step:0,createdDate:t
+        });
+        log.days[t].errIds.push(eid);log.days[t].cardIds.push(cid);
+      });
+      localStorage.setItem(ORIG_KEY,JSON.stringify(o));setLog(log);syncCurrentToAccount();
+      aiDrafts=[];
+      sessionStorage.setItem('kgxt_ext_reopen','ai');
+      location.reload();
     };
   }
 
